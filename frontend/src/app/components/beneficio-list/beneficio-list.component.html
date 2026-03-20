@@ -1,0 +1,185 @@
+<div class="shell">
+
+  <!-- ── Header ─────────────────────────────────────────── -->
+  <header class="header">
+    <div class="header__brand">
+      <span class="header__icon">◈</span>
+      <span class="header__title">Benefícios</span>
+    </div>
+    @if (mode() === 'list') {
+      <div class="header__actions">
+        <button class="btn btn--ghost" (click)="openTransfer()">⇄ Transferir</button>
+        <button class="btn btn--primary" (click)="openCreate()">+ Novo</button>
+      </div>
+    }
+  </header>
+
+  <!-- ── Notifications ──────────────────────────────────── -->
+  @if (errorMsg()) {
+    <div class="toast toast--error">⚠ {{ errorMsg() }}</div>
+  }
+  @if (successMsg()) {
+    <div class="toast toast--success">✓ {{ successMsg() }}</div>
+  }
+
+  <!-- ── Summary cards ──────────────────────────────────── -->
+  @if (mode() === 'list') {
+    <div class="stats">
+      <div class="stat">
+        <span class="stat__label">Total benefícios</span>
+        <span class="stat__value">{{ beneficios().length }}</span>
+      </div>
+      <div class="stat">
+        <span class="stat__label">Ativos</span>
+        <span class="stat__value stat__value--green">{{ ativos() }}</span>
+      </div>
+      <div class="stat">
+        <span class="stat__label">Valor total</span>
+        <span class="stat__value">{{ fmt(totalValor()) }}</span>
+      </div>
+    </div>
+  }
+
+  <!-- ── LIST VIEW ──────────────────────────────────────── -->
+  @if (mode() === 'list') {
+    @if (loading()) {
+      <div class="loader"><span class="spinner"></span> Carregando…</div>
+    } @else if (beneficios().length === 0) {
+      <div class="empty">Nenhum benefício cadastrado.</div>
+    } @else {
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Nome</th>
+              <th>Descrição</th>
+              <th>Valor</th>
+              <th>Status</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (b of beneficios(); track b.id) {
+              <tr [class.row--inactive]="!b.ativo">
+                <td class="cell--id">{{ b.id }}</td>
+                <td class="cell--nome">{{ b.nome }}</td>
+                <td class="cell--desc">{{ b.descricao || '—' }}</td>
+                <td class="cell--valor">{{ fmt(b.valor) }}</td>
+                <td>
+                  <span class="badge" [class.badge--on]="b.ativo" [class.badge--off]="!b.ativo">
+                    {{ b.ativo ? 'Ativo' : 'Inativo' }}
+                  </span>
+                </td>
+                <td class="cell--actions">
+                  <button class="btn-icon btn-icon--edit" (click)="openEdit(b)" title="Editar">✎</button>
+                  <button class="btn-icon btn-icon--del"  (click)="delete(b)"   title="Remover">✕</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+
+  <!-- ── CREATE / EDIT FORM ─────────────────────────────── -->
+  @if (mode() === 'create' || mode() === 'edit') {
+    <div class="panel">
+      <h2 class="panel__title">
+        {{ mode() === 'create' ? 'Novo Benefício' : 'Editar Benefício' }}
+      </h2>
+
+      <form [formGroup]="form" (ngSubmit)="submit()" class="form" novalidate>
+        <div class="field">
+          <label class="label" for="nome">Nome *</label>
+          <input id="nome" class="input" type="text" formControlName="nome" autocomplete="off" />
+          @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
+            <span class="field__error">Nome é obrigatório (máx. 100 chars)</span>
+          }
+        </div>
+
+        <div class="field">
+          <label class="label" for="descricao">Descrição</label>
+          <textarea id="descricao" class="input input--ta" formControlName="descricao" rows="2"></textarea>
+        </div>
+
+        <div class="field">
+          <label class="label" for="valor">Valor (R$) *</label>
+          <input id="valor" class="input" type="number" step="0.01" min="0" formControlName="valor" />
+          @if (form.get('valor')?.invalid && form.get('valor')?.touched) {
+            <span class="field__error">Valor deve ser ≥ 0</span>
+          }
+        </div>
+
+        <div class="field field--inline">
+          <label class="label label--check">
+            <input type="checkbox" formControlName="ativo" />
+            Ativo
+          </label>
+        </div>
+
+        <div class="form__actions">
+          <button type="button" class="btn btn--ghost" (click)="cancel()">Cancelar</button>
+          <button type="submit"  class="btn btn--primary" [disabled]="form.invalid || loading()">
+            {{ loading() ? 'Salvando…' : (mode() === 'create' ? 'Criar' : 'Salvar') }}
+          </button>
+        </div>
+      </form>
+    </div>
+  }
+
+  <!-- ── TRANSFER FORM ──────────────────────────────────── -->
+  @if (mode() === 'transfer') {
+    <div class="panel">
+      <h2 class="panel__title">⇄ Transferência entre Benefícios</h2>
+      <p class="panel__hint">
+        Transfere saldo de um benefício para outro com validação de saldo,
+        locking pessimista e rollback automático.
+      </p>
+
+      <form [formGroup]="transferForm" (ngSubmit)="doTransfer()" class="form" novalidate>
+        <div class="field">
+          <label class="label" for="fromId">Origem *</label>
+          <select id="fromId" class="input" formControlName="fromId">
+            <option [ngValue]="null">— selecione —</option>
+            @for (b of beneficios(); track b.id) {
+              <option [ngValue]="b.id">
+                #{{ b.id }} {{ b.nome }} — {{ fmt(b.valor) }}
+              </option>
+            }
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="label" for="toId">Destino *</label>
+          <select id="toId" class="input" formControlName="toId">
+            <option [ngValue]="null">— selecione —</option>
+            @for (b of beneficios(); track b.id) {
+              <option [ngValue]="b.id">
+                #{{ b.id }} {{ b.nome }} — {{ fmt(b.valor) }}
+              </option>
+            }
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="label" for="amount">Valor a transferir (R$) *</label>
+          <input id="amount" class="input" type="number" step="0.01" min="0.01" formControlName="amount" />
+          @if (transferForm.get('amount')?.invalid && transferForm.get('amount')?.touched) {
+            <span class="field__error">Informe um valor positivo</span>
+          }
+        </div>
+
+        <div class="form__actions">
+          <button type="button" class="btn btn--ghost" (click)="cancel()">Cancelar</button>
+          <button type="submit"  class="btn btn--primary"
+                  [disabled]="transferForm.invalid || loading()">
+            {{ loading() ? 'Transferindo…' : 'Confirmar Transferência' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  }
+
+</div>
